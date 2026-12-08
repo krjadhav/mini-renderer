@@ -37,6 +37,7 @@ fn main() -> anyhow::Result<()> {
         1 => lesson1_wireframe(width, height, &out)?,
         2 => lesson2_triangles(width, height, &out)?,
         3 => lesson3_zbuffer(width, height, &out)?,
+        4 => lesson4_perspective(width, height, &out)?,
         _ => anyhow::bail!("unknown lesson {lesson}"),
     }
     println!("wrote {out}");
@@ -121,6 +122,37 @@ fn lesson3_zbuffer(width: u32, height: u32, out: &str) -> anyhow::Result<()> {
             )
         };
         let pts = [to_screen(tri[0]), to_screen(tri[1]), to_screen(tri[2])];
+        let c = (255.0 * intensity) as u8;
+        raster::triangle_z(&mut canvas, &mut zbuf, pts, |_| Some([c, c, c]));
+    }
+    canvas.save(out)
+}
+
+/// Lesson 4: perspective projection with look-at / projection / viewport matrices.
+fn lesson4_perspective(width: u32, height: u32, out: &str) -> anyhow::Result<()> {
+    use math::{Mat4, Vec3};
+    let model = Model::load(MODEL_PATH)?;
+    let mut canvas = Canvas::new(width, height, [0, 0, 0]);
+    let mut zbuf = vec![f32::NEG_INFINITY; (width * height) as usize];
+
+    let eye = Vec3::new(1.0, 1.0, 3.0);
+    let center = Vec3::new(0.0, 0.0, 0.0);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let light_dir = (eye - center).normalized();
+
+    let view = Mat4::look_at(eye, center, up);
+    let proj = Mat4::projection((eye - center).norm());
+    let vp = Mat4::viewport(width as f32 / 8.0, height as f32 / 8.0, width as f32 * 3.0 / 4.0, height as f32 * 3.0 / 4.0, 255.0);
+    let mvp = vp.mul_mat(&proj).mul_mat(&view);
+
+    for f in 0..model.faces.len() {
+        let tri = model.tri(f);
+        let world_normal = (tri[2] - tri[0]).cross(tri[1] - tri[0]).normalized();
+        let intensity = world_normal.dot(light_dir);
+        if intensity <= 0.0 {
+            continue;
+        }
+        let pts = [mvp.mul_point(tri[0]), mvp.mul_point(tri[1]), mvp.mul_point(tri[2])];
         let c = (255.0 * intensity) as u8;
         raster::triangle_z(&mut canvas, &mut zbuf, pts, |_| Some([c, c, c]));
     }
