@@ -1,0 +1,7 @@
+target/
+.DS_Store
+.local/
+.agents/
+.claude/
+skills-lock.json
+*.tga
