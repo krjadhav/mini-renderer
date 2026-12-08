@@ -35,6 +35,7 @@ fn main() -> anyhow::Result<()> {
 
     match lesson {
         1 => lesson1_wireframe(width, height, &out)?,
+        2 => lesson2_triangles(width, height, &out)?,
         _ => anyhow::bail!("unknown lesson {lesson}"),
     }
     println!("wrote {out}");
@@ -56,6 +57,43 @@ fn lesson1_wireframe(width: u32, height: u32, out: &str) -> anyhow::Result<()> {
             let p1y = ((b.y + 1.0) * (height as f32 - 1.0) / 2.0) as i32;
             raster::line(&mut canvas, p0x, p0y, p1x, p1y, [255, 255, 255]);
         }
+    }
+    canvas.save(out)
+}
+
+/// Deterministic per-face pseudo-random color (no rand dependency).
+fn face_color(face: usize) -> [u8; 3] {
+    let mut h = (face as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0x243F_6A88);
+    let mut next = || {
+        h ^= h >> 33;
+        h = h.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+        h ^= h >> 33;
+        (h & 0xFF) as u8
+    };
+    [next(), next(), next()]
+}
+
+/// Lesson 2: filled triangles, flat random colors, backface culling.
+fn lesson2_triangles(width: u32, height: u32, out: &str) -> anyhow::Result<()> {
+    use math::Vec3;
+    let model = Model::load(MODEL_PATH)?;
+    let mut canvas = Canvas::new(width, height, [0, 0, 0]);
+    for f in 0..model.faces.len() {
+        let tri = model.tri(f);
+        let to_screen = |v: Vec3| {
+            Vec3::new(
+                (v.x + 1.0) * (width as f32 - 1.0) / 2.0,
+                (v.y + 1.0) * (height as f32 - 1.0) / 2.0,
+                v.z,
+            )
+        };
+        let pts = [to_screen(tri[0]), to_screen(tri[1]), to_screen(tri[2])];
+        let normal = (tri[2] - tri[0]).cross(tri[1] - tri[0]).normalized();
+        if normal.z <= 0.0 {
+            continue; // backface
+        }
+        let color = face_color(f);
+        raster::triangle(&mut canvas, pts, |_| color);
     }
     canvas.save(out)
 }

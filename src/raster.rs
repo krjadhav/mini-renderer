@@ -1,4 +1,5 @@
 use crate::canvas::Canvas;
+use crate::math::Vec3;
 
 /// Integer Bresenham line with slope handling via transposition.
 pub fn line(canvas: &mut Canvas, mut x0: i32, mut y0: i32, mut x1: i32, mut y1: i32, color: [u8; 3]) {
@@ -27,6 +28,52 @@ pub fn line(canvas: &mut Canvas, mut x0: i32, mut y0: i32, mut x1: i32, mut y1: 
         if err_acc * 2 >= dx {
             y += step;
             err_acc -= dx;
+        }
+    }
+}
+
+/// Barycentric coordinates of point (x, y) w.r.t. triangle abc, computed
+/// via edge functions. Returns None for degenerate triangles; coordinates
+/// may be negative for points outside the triangle.
+pub fn barycentric(ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, x: f32, y: f32) -> Option<Vec3> {
+    let denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if denom.abs() < 1e-9 {
+        return None;
+    }
+    let w0 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / denom;
+    let w1 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / denom;
+    let w2 = 1.0 - w0 - w1;
+    Some(Vec3::new(w0, w1, w2))
+}
+
+/// Fills a screen-space triangle by scanning its bounding box.
+pub fn triangle<F>(canvas: &mut Canvas, pts: [Vec3; 3], mut shade: F)
+where
+    F: FnMut(Vec3) -> [u8; 3],
+{
+    let min_x = pts.iter().map(|p| p.x).fold(f32::INFINITY, f32::min).max(0.0) as i32;
+    let min_y = pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min).max(0.0) as i32;
+    let max_x = pts
+        .iter()
+        .map(|p| p.x)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .min(canvas.width as f32 - 1.0) as i32;
+    let max_y = pts
+        .iter()
+        .map(|p| p.y)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .min(canvas.height as f32 - 1.0) as i32;
+
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            if let Some(bc) = barycentric(
+                pts[0].x, pts[0].y, pts[1].x, pts[1].y, pts[2].x, pts[2].y,
+                x as f32 + 0.5, y as f32 + 0.5,
+            ) {
+                if bc.x >= 0.0 && bc.y >= 0.0 && bc.z >= 0.0 {
+                    canvas.set(x, y, shade(bc));
+                }
+            }
         }
     }
 }
