@@ -36,6 +36,7 @@ fn main() -> anyhow::Result<()> {
     match lesson {
         1 => lesson1_wireframe(width, height, &out)?,
         2 => lesson2_triangles(width, height, &out)?,
+        3 => lesson3_zbuffer(width, height, &out)?,
         _ => anyhow::bail!("unknown lesson {lesson}"),
     }
     println!("wrote {out}");
@@ -94,6 +95,34 @@ fn lesson2_triangles(width: u32, height: u32, out: &str) -> anyhow::Result<()> {
         }
         let color = face_color(f);
         raster::triangle(&mut canvas, pts, |_| color);
+    }
+    canvas.save(out)
+}
+
+/// Lesson 3: z-buffer + diffuse lighting.
+fn lesson3_zbuffer(width: u32, height: u32, out: &str) -> anyhow::Result<()> {
+    use math::Vec3;
+    let model = Model::load(MODEL_PATH)?;
+    let mut canvas = Canvas::new(width, height, [0, 0, 0]);
+    let mut zbuf = vec![f32::NEG_INFINITY; (width * height) as usize];
+    let light_dir = Vec3::new(0.0, 0.0, -1.0);
+    for f in 0..model.faces.len() {
+        let tri = model.tri(f);
+        let normal = (tri[2] - tri[0]).cross(tri[1] - tri[0]).normalized();
+        let intensity = -normal.dot(light_dir);
+        if intensity <= 0.0 {
+            continue;
+        }
+        let to_screen = |v: Vec3| {
+            Vec3::new(
+                (v.x + 1.0) * (width as f32 - 1.0) / 2.0,
+                (v.y + 1.0) * (height as f32 - 1.0) / 2.0,
+                v.z,
+            )
+        };
+        let pts = [to_screen(tri[0]), to_screen(tri[1]), to_screen(tri[2])];
+        let c = (255.0 * intensity) as u8;
+        raster::triangle_z(&mut canvas, &mut zbuf, pts, |_| Some([c, c, c]));
     }
     canvas.save(out)
 }

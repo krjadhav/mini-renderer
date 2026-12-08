@@ -77,3 +77,50 @@ where
         }
     }
 }
+
+/// Depth-tested triangle fill. `zbuf` is width*height floats, one per pixel,
+/// y-up indexed (row 0 = bottom). `shade` may discard a fragment with None.
+pub fn triangle_z<F>(
+    canvas: &mut Canvas,
+    zbuf: &mut [f32],
+    pts: [Vec3; 3],
+    mut shade: F,
+) where
+    F: FnMut(Vec3) -> Option<[u8; 3]>,
+{
+    let min_x = pts.iter().map(|p| p.x).fold(f32::INFINITY, f32::min).max(0.0) as i32;
+    let min_y = pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min).max(0.0) as i32;
+    let max_x = pts
+        .iter()
+        .map(|p| p.x)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .min(canvas.width as f32 - 1.0) as i32;
+    let max_y = pts
+        .iter()
+        .map(|p| p.y)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .min(canvas.height as f32 - 1.0) as i32;
+
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let Some(bc) = barycentric(
+                pts[0].x, pts[0].y, pts[1].x, pts[1].y, pts[2].x, pts[2].y,
+                x as f32 + 0.5, y as f32 + 0.5,
+            ) else {
+                continue;
+            };
+            if bc.x < 0.0 || bc.y < 0.0 || bc.z < 0.0 {
+                continue;
+            }
+            let z = pts[0].z * bc.x + pts[1].z * bc.y + pts[2].z * bc.z;
+            let idx = y as usize * canvas.width as usize + x as usize;
+            if z <= zbuf[idx] {
+                continue;
+            }
+            if let Some(color) = shade(bc) {
+                zbuf[idx] = z;
+                canvas.set(x, y, color);
+            }
+        }
+    }
+}
