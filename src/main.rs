@@ -1,3 +1,4 @@
+mod scene;
 mod canvas;
 mod math;
 mod model;
@@ -15,7 +16,7 @@ fn usage() -> ! {
 }
 
 fn main() -> anyhow::Result<()> {
-    let mut lesson = 0u32;
+    let mut lesson = String::new();
     let mut out = String::new();
     let mut width = 800u32;
     let mut height = 800u32;
@@ -23,23 +24,24 @@ fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--lesson" => lesson = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage()),
+            "--lesson" => lesson = args.next().unwrap_or_else(|| usage()),
             "--out" => out = args.next().unwrap_or_else(|| usage()),
             "--width" => width = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage()),
             "--height" => height = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| usage()),
             _ => usage(),
         }
     }
-    if lesson == 0 || out.is_empty() {
+    if lesson.is_empty() || width == 0 || height == 0 || out.is_empty() {
         usage();
     }
 
-    match lesson {
-        1 => lesson1_wireframe(width, height, &out)?,
-        2 => lesson2_triangles(width, height, &out)?,
-        3 => lesson3_zbuffer(width, height, &out)?,
-        4 => lesson4_perspective(width, height, &out)?,
-        5 => lesson5_gouraud(width, height, &out)?,
+    match lesson.as_str() {
+        "1" => lesson1_wireframe(width, height, &out)?,
+        "2" => lesson2_triangles(width, height, &out)?,
+        "3" => lesson3_zbuffer(width, height, &out)?,
+        "4" => lesson4_perspective(width, height, &out)?,
+        "5" => lesson5_gouraud(width, height, &out)?,
+        "6" | "6a" => scene::Scene::load()?.render(width,height).save(&out)?,
         _ => anyhow::bail!("unknown lesson {lesson}"),
     }
     println!("wrote {out}");
