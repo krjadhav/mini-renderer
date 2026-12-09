@@ -1,3 +1,4 @@
+mod ao;
 mod shadow;
 mod scene;
 mod canvas;
@@ -46,6 +47,7 @@ fn main() -> anyhow::Result<()> {
         "6b" => scene::Scene::load()?.render(width,height,scene::Pass::Normal).save(&out)?,
         "7" => scene::Scene::load()?.render(width,height,scene::Pass::Shadow).save(&out)?,
         "7-depth" => scene::Scene::load()?.render(width,height,scene::Pass::ShadowDepth).save(&out)?,
+        "8" => scene::Scene::load()?.render(width,height,scene::Pass::Occlusion).save(&out)?,
         _ => anyhow::bail!("unknown lesson {lesson}"),
     }
     println!("wrote {out}");

@@ -11,6 +11,7 @@ pub enum Pass {
     Normal,
     Shadow,
     ShadowDepth,
+    Occlusion,
 }
 
 pub struct Scene {
@@ -57,6 +58,14 @@ impl Scene {
         let mut canvas = Canvas::new(width, height, [0; 3]);
         let mut depth = vec![f32::INFINITY; width as usize * height as usize];
         draw_model(&camera, &self.model, &mut shader, &mut canvas, &mut depth);
+        if pass == Pass::Occlusion {
+            return crate::ao::occlusion(
+                &depth,
+                width,
+                height,
+                camera.viewport.m[1][1] * 11f32.sqrt(),
+            );
+        }
         canvas
     }
 }
