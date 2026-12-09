@@ -4,7 +4,14 @@ use crate::model::Model;
 use crate::shader::{draw_model, Pipeline, Shader};
 use image::RgbImage;
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Pass {
+    Diffuse,
+    Normal,
+}
+
 pub struct Scene {
+    normal_map: RgbImage,
     model: Model,
     diffuse: RgbImage,
 }
@@ -12,12 +19,13 @@ pub struct Scene {
 impl Scene {
     pub fn load() -> anyhow::Result<Self> {
         Ok(Self {
+            normal_map: image::open("models/african_head_nm_tangent.png")?.into_rgb8(),
             model: Model::load("models/african_head.obj")?,
             diffuse: image::open("models/african_head_diffuse.png")?.into_rgb8(),
         })
     }
 
-    pub fn render(&self, width: u32, height: u32) -> Canvas {
+    pub fn render(&self, width: u32, height: u32, pass: Pass) -> Canvas {
         let camera = Pipeline::new(
             Vec3::new(1., 1., 3.),
             Vec3::ZERO,
@@ -28,6 +36,9 @@ impl Scene {
         let mut shader = TextureShader {
             transform: camera.clip_transform(),
             diffuse: &self.diffuse,
+            normal_map: (pass != Pass::Diffuse).then_some(&self.normal_map),
+            tangent: Vec3::ZERO,
+            bitangent: Vec3::ZERO,
             light: Vec3::new(1., 1., 1.5).normalized(),
             uv: [Vec2::default(); 3],
             normals: [Vec3::ZERO; 3],
@@ -42,6 +53,9 @@ impl Scene {
 struct TextureShader<'a> {
     transform: Mat4,
     diffuse: &'a RgbImage,
+    normal_map: Option<&'a RgbImage>,
+    tangent: Vec3,
+    bitangent: Vec3,
     light: Vec3,
     uv: [Vec2; 3],
     normals: [Vec3; 3],
@@ -59,6 +73,14 @@ impl Shader for TextureShader<'_> {
         let index = model.faces[face][corner];
         self.uv[corner] = model.uvs[index.vt];
         self.normals[corner] = model.norms[index.vn];
+        if corner == 2 && self.normal_map.is_some() {
+            let [a, b, c] = model.tri(face);
+            let u = self.uv[1] - self.uv[0];
+            let v = self.uv[2] - self.uv[0];
+            let sign = (u.x * v.y - u.y * v.x).signum();
+            self.tangent = ((b - a) * v.y - (c - a) * u.y) * sign;
+            self.bitangent = ((c - a) * u.x - (b - a) * v.x) * sign;
+        }
         self.transform.mul_homogeneous(model.verts[index.v], 1.)
     }
 
@@ -66,6 +88,14 @@ impl Shader for TextureShader<'_> {
         let uv = self.uv[0] * bc.x + self.uv[1] * bc.y + self.uv[2] * bc.z;
         let n =
             (self.normals[0] * bc.x + self.normals[1] * bc.y + self.normals[2] * bc.z).normalized();
+        let n = if let Some(map) = self.normal_map {
+            let t = (self.tangent - n * n.dot(self.tangent)).normalized();
+            let b = n.cross(t);
+            let [x, y, z] = sample(map, uv).map(|v| v as f32 / 127.5 - 1.);
+            (t * x + b * (y * b.dot(self.bitangent).signum()) + n * z).normalized()
+        } else {
+            n
+        };
         let intensity = 0.18 + 0.82 * n.dot(self.light).max(0.);
         Some(sample(self.diffuse, uv).map(|v| (v as f32 * intensity) as u8))
     }
