@@ -124,3 +124,64 @@ pub fn triangle_z<F>(
         }
     }
 }
+
+/// Shader-driven triangle fill with perspective-correct interpolation.
+/// `w` holds the clip-space w of each vertex (before the perspective divide);
+/// `pts` are the post-divide screen-space positions. `frag` receives
+/// perspective-corrected barycentric weights.
+pub fn triangle_shaded<F>(
+    canvas: &mut Canvas,
+    zbuf: &mut [f32],
+    pts: [Vec3; 3],
+    w: [f32; 3],
+    mut frag: F,
+) where
+    F: FnMut(Vec3) -> Option<[u8; 3]>,
+{
+    // Backface cull on the signed screen-space area.
+    let area = (pts[1].x - pts[0].x) * (pts[2].y - pts[0].y)
+        - (pts[2].x - pts[0].x) * (pts[1].y - pts[0].y);
+    if area <= 0.0 {
+        return;
+    }
+    let min_x = pts.iter().map(|p| p.x).fold(f32::INFINITY, f32::min).max(0.0) as i32;
+    let min_y = pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min).max(0.0) as i32;
+    let max_x = pts
+        .iter()
+        .map(|p| p.x)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .min(canvas.width as f32 - 1.0) as i32;
+    let max_y = pts
+        .iter()
+        .map(|p| p.y)
+        .fold(f32::NEG_INFINITY, f32::max)
+        .min(canvas.height as f32 - 1.0) as i32;
+
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let Some(bc) = barycentric(
+                pts[0].x, pts[0].y, pts[1].x, pts[1].y, pts[2].x, pts[2].y,
+                x as f32 + 0.5, y as f32 + 0.5,
+            ) else {
+                continue;
+            };
+            if bc.x < 0.0 || bc.y < 0.0 || bc.z < 0.0 {
+                continue;
+            }
+            // Screen-space depth is linear in raw barycentrics.
+            let z = pts[0].z * bc.x + pts[1].z * bc.y + pts[2].z * bc.z;
+            let idx = y as usize * canvas.width as usize + x as usize;
+            if z >= zbuf[idx] {
+                continue;
+            }
+            // Perspective-correct weights: lerp(attr/w) / lerp(1/w).
+            let iw = [bc.x / w[0], bc.y / w[1], bc.z / w[2]];
+            let s = iw[0] + iw[1] + iw[2];
+            let bc_p = Vec3::new(iw[0] / s, iw[1] / s, iw[2] / s);
+            if let Some(color) = frag(bc_p) {
+                zbuf[idx] = z;
+                canvas.set(x, y, color);
+            }
+        }
+    }
+}

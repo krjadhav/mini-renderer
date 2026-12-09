@@ -172,7 +172,11 @@ impl Mat4 {
 
     pub fn projection(coeff: f32) -> Mat4 {
         let mut p = Mat4::IDENTITY;
+        // Forward depth uses an infinite far plane and a 0.1-unit near plane.
+        p.m[2][2] = coeff;
+        p.m[2][3] = 0.1 * coeff;
         p.m[3][2] = coeff;
+        p.m[3][3] = 0.0;
         p
     }
 

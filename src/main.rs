@@ -2,6 +2,7 @@ mod canvas;
 mod math;
 mod model;
 mod raster;
+mod shader;
 
 use canvas::Canvas;
 use model::Model;
@@ -38,6 +39,7 @@ fn main() -> anyhow::Result<()> {
         2 => lesson2_triangles(width, height, &out)?,
         3 => lesson3_zbuffer(width, height, &out)?,
         4 => lesson4_perspective(width, height, &out)?,
+        5 => lesson5_gouraud(width, height, &out)?,
         _ => anyhow::bail!("unknown lesson {lesson}"),
     }
     println!("wrote {out}");
@@ -141,20 +143,39 @@ fn lesson4_perspective(width: u32, height: u32, out: &str) -> anyhow::Result<()>
     let light_dir = (eye - center).normalized();
 
     let view = Mat4::look_at(eye, center, up);
-    let proj = Mat4::projection((eye - center).norm());
+    let proj = Mat4::projection(-1.0 / (eye - center).norm());
     let vp = Mat4::viewport(width as f32 / 8.0, height as f32 / 8.0, width as f32 * 3.0 / 4.0, height as f32 * 3.0 / 4.0, 255.0);
     let mvp = vp.mul_mat(&proj).mul_mat(&view);
 
     for f in 0..model.faces.len() {
         let tri = model.tri(f);
-        let world_normal = (tri[2] - tri[0]).cross(tri[1] - tri[0]).normalized();
+        let world_normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized();
         let intensity = world_normal.dot(light_dir);
         if intensity <= 0.0 {
             continue;
         }
-        let pts = [mvp.mul_point(tri[0]), mvp.mul_point(tri[1]), mvp.mul_point(tri[2])];
+        let pts = tri.map(|v| { let mut p = mvp.mul_point(v); p.z = -p.z; p });
         let c = (255.0 * intensity) as u8;
         raster::triangle_z(&mut canvas, &mut zbuf, pts, |_| Some([c, c, c]));
     }
+    canvas.save(out)
+}
+
+/// Lesson 5: Gouraud shading via the shader pipeline.
+fn lesson5_gouraud(width: u32, height: u32, out: &str) -> anyhow::Result<()> {
+    use math::Vec3;
+    use shader::{draw_model, GouraudShader, Pipeline};
+    let model = Model::load(MODEL_PATH)?;
+    let mut canvas = Canvas::new(width, height, [0, 0, 0]);
+    let mut zbuf = vec![f32::INFINITY; (width * height) as usize];
+    let pipeline = Pipeline::new(
+        Vec3::new(1.0, 1.0, 3.0),
+        Vec3::ZERO,
+        Vec3::new(0.0, 1.0, 0.0),
+        width,
+        height,
+    );
+    let mut sh = GouraudShader::new(pipeline.clip_transform(), pipeline.light_dir);
+    draw_model(&pipeline, &model, &mut sh, &mut canvas, &mut zbuf);
     canvas.save(out)
 }
