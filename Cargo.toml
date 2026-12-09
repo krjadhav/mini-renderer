@@ -2,6 +2,7 @@
 name = "mini_renderer"
 version = "0.1.0"
 edition = "2024"
+description = "A CPU renderer in Rust with eight runnable lessons, from wireframe triangles to textured portraits, shadow maps, and ambient occlusion."
 
 [dependencies]
 anyhow = "1.0.105"
