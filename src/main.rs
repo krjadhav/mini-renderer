@@ -1,3 +1,4 @@
+mod shadow;
 mod scene;
 mod canvas;
 mod math;
@@ -43,6 +44,8 @@ fn main() -> anyhow::Result<()> {
         "5" => lesson5_gouraud(width, height, &out)?,
         "6" | "6a" => scene::Scene::load()?.render(width,height,scene::Pass::Diffuse).save(&out)?,
         "6b" => scene::Scene::load()?.render(width,height,scene::Pass::Normal).save(&out)?,
+        "7" => scene::Scene::load()?.render(width,height,scene::Pass::Shadow).save(&out)?,
+        "7-depth" => scene::Scene::load()?.render(width,height,scene::Pass::ShadowDepth).save(&out)?,
         _ => anyhow::bail!("unknown lesson {lesson}"),
     }
     println!("wrote {out}");

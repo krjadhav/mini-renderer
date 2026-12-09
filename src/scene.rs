@@ -2,12 +2,15 @@ use crate::canvas::Canvas;
 use crate::math::{Mat4, Vec2, Vec3};
 use crate::model::Model;
 use crate::shader::{draw_model, Pipeline, Shader};
+use crate::shadow::ShadowMap;
 use image::RgbImage;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pass {
     Diffuse,
     Normal,
+    Shadow,
+    ShadowDepth,
 }
 
 pub struct Scene {
@@ -33,13 +36,21 @@ impl Scene {
             width,
             height,
         );
+        let light = Vec3::new(2.4, 2.0, 2.8);
+        let shadows = matches!(pass, Pass::Shadow | Pass::ShadowDepth)
+            .then(|| ShadowMap::new(&self.model, light, width.max(height)));
+        if pass == Pass::ShadowDepth {
+            return shadows.unwrap().image();
+        }
         let mut shader = TextureShader {
             transform: camera.clip_transform(),
             diffuse: &self.diffuse,
             normal_map: (pass != Pass::Diffuse).then_some(&self.normal_map),
             tangent: Vec3::ZERO,
             bitangent: Vec3::ZERO,
-            light: Vec3::new(1., 1., 1.5).normalized(),
+            light,
+            shadows: shadows.as_ref(),
+            points: [Vec3::ZERO; 3],
             uv: [Vec2::default(); 3],
             normals: [Vec3::ZERO; 3],
         };
@@ -57,6 +68,8 @@ struct TextureShader<'a> {
     tangent: Vec3,
     bitangent: Vec3,
     light: Vec3,
+    shadows: Option<&'a ShadowMap>,
+    points: [Vec3; 3],
     uv: [Vec2; 3],
     normals: [Vec3; 3],
 }
@@ -71,6 +84,7 @@ fn sample(image: &RgbImage, uv: Vec2) -> [u8; 3] {
 impl Shader for TextureShader<'_> {
     fn vertex(&mut self, model: &Model, face: usize, corner: usize) -> [f32; 4] {
         let index = model.faces[face][corner];
+        self.points[corner] = model.verts[index.v];
         self.uv[corner] = model.uvs[index.vt];
         self.normals[corner] = model.norms[index.vn];
         if corner == 2 && self.normal_map.is_some() {
@@ -96,7 +110,14 @@ impl Shader for TextureShader<'_> {
         } else {
             n
         };
-        let intensity = 0.18 + 0.82 * n.dot(self.light).max(0.);
+        let p = self.points[0] * bc.x + self.points[1] * bc.y + self.points[2] * bc.z;
+        let visibility = self.shadows.map_or(1., |map| map.visibility(p));
+        let direction = if self.shadows.is_some() {
+            (self.light - p).normalized()
+        } else {
+            Vec3::new(1., 1., 1.5).normalized()
+        };
+        let intensity = 0.18 + 0.82 * n.dot(direction).max(0.) * visibility;
         Some(sample(self.diffuse, uv).map(|v| (v as f32 * intensity) as u8))
     }
 }
