@@ -194,3 +194,45 @@ To render lesson 3 with backface culling enabled, run this command from the repo
 ```sh
 cargo run --locked --release -- --lesson 3 --out portrait.png
 ```
+
+### Textures and Cast Shadows
+
+How do we get from a gray head to the portrait at the top of this page? When we colored our triangle, we gave each vertex a color. This time we give each corner of the triangle a pair of coordinates, `u` and `v`, that tell us where to look up the color in the [diffuse texture](models/african_head_diffuse.png).
+
+In lesson 6, we use our perspective-corrected barycentric weights to interpolate these coordinates. The [fragment shader](src/scene.rs) can then look up the color at that point in the texture.
+
+```rust
+let uv = self.uv[0] * bc.x + self.uv[1] * bc.y + self.uv[2] * bc.z;
+let color = sample(self.diffuse, uv);
+```
+
+In lesson 6b, we use the same coordinates to look up a direction in a second texture, the [normal map](models/african_head_nm_tangent.png). We use this direction to adjust the surface normal at each pixel before calculating how much light falls on it. Take a look at the creases in the lips. We can see the light catching them even though we haven’t added a single triangle.
+
+| Diffuse texture | Diffuse texture and normal map |
+| --- | --- |
+| ![Head shaded using the normals from the mesh](renders/lesson-06-texture.png) | ![Fine detail on the lips and skin from the normal map](renders/lesson-06b-normal.png) |
+
+There’s one problem left. A point on the neck can face the light, but what if the chin is in the way?
+
+We can use our z-buffer again. In lesson 7, we first draw the head from the light’s point of view and save the depth of the nearest surface at each pixel. This gives us a [shadow map](src/shadow.rs). In the image below, the brighter parts are closer to the light.
+
+| Shadow map | Textures and cast shadows |
+| --- | --- |
+| ![Depth of the head as seen from the light](renders/lesson-07-shadowmap.png) | ![The chin casts a shadow on the neck](renders/lesson-07-shadow.png) |
+
+Now we draw the head from the camera’s point of view. For each pixel, we work out where the corresponding point on the head would appear in the shadow map. If the light sees the chin at that position and our point on the neck is farther away, the point is in shadow.
+
+To soften the edges of the shadow, we repeat this depth test over a 3 × 3 square in the shadow map. If six of the nine tests pass, we keep two thirds of the direct light. We call this fraction `visibility`.
+
+```rust
+let intensity = 0.18 + 0.82 * n.dot(direction).max(0.) * visibility;
+Some(sample(self.diffuse, uv).map(|v| (v as f32 * intensity) as u8))
+```
+
+Even in full shadow, we keep 18% of the texture color so we can still make out the features of the face.
+
+To render the portrait at the top of this page, run the following command.
+
+```sh
+cargo run --locked --release -- --lesson 7 --width 600 --height 600 --out portrait.png
+```
