@@ -1,5 +1,9 @@
 # mini-renderer: A software renderer in Rust
 
+| Triangle edges | Lighting at each vertex | Textures and cast shadows |
+| --- | --- | --- |
+| ![White wireframe outlining the head mesh](renders/lesson-01-line.png) | ![Smooth grayscale shading across the face](renders/lesson-05-shader.png) | ![Textured head lit from above and to one side](renders/lesson-07-shadow.png) |
+
 Having worked at a gaming company, I found 3D graphics APIs quite intimidating and have wanted to learn about them for some time now. I've used graphics libraries like OpenGL and Vulkan in the past, but what was going on under the hood felt very abstracted away and I wanted to understand the nitty-gritty details of 3D rendering. In order to investigate how it works, I developed my own software renderer to get an overview of how such libraries work.
 
 ### Shader Pipeline
